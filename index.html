@@ -1,0 +1,1643 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Миграция без потери данных</title>
+    <!-- Tailwind CSS -->
+    <script src="https://cdn.tailwindcss.com"></script>
+    <!-- Google Fonts: Inter & JetBrains Mono -->
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet">
+    <!-- Lucide Icons -->
+    <script src="https://unpkg.com/lucide@latest"></script>
+    <script>
+        tailwind.config = {
+            theme: {
+                extend: {
+                    fontFamily: {
+                        sans: ['Inter', 'sans-serif'],
+                        mono: ['JetBrains Mono', 'monospace'],
+                    },
+                    colors: {
+                        brand: {
+                            navy: '#1e293b',
+                            blue: '#2563eb',
+                            blueLight: '#eff6ff',
+                            green: '#16a34a',
+                            greenLight: '#f0fdf4',
+                            slate: '#f8fafc'
+                        }
+                    }
+                }
+            }
+        }
+    </script>
+    <style>
+        body {
+            background-color: #f4f7fa;
+            color: #1e293b;
+            font-feature-settings: "cv02", "cv03", "cv04", "cv11";
+        }
+        .tab-active {
+            background-color: #2563eb;
+            color: #ffffff;
+            box-shadow: 0 4px 12px rgba(37, 99, 235, 0.22);
+        }
+        .tab-inactive {
+            background-color: #ffffff;
+            color: #475569;
+            border: 1px solid #e2e8f0;
+        }
+        .tab-inactive:hover {
+            background-color: #f8fafc;
+            border-color: #cbd5e1;
+            color: #1e293b;
+        }
+        .code-scroll::-webkit-scrollbar {
+            width: 8px;
+            height: 8px;
+        }
+        .code-scroll::-webkit-scrollbar-track {
+            background: #0f172a;
+            border-radius: 6px;
+        }
+        .code-scroll::-webkit-scrollbar-thumb {
+            background: #334155;
+            border-radius: 6px;
+        }
+        .code-scroll::-webkit-scrollbar-thumb:hover {
+            background: #475569;
+        }
+        @keyframes pulseGlow {
+            0%, 100% { box-shadow: 0 0 0 0 rgba(37, 99, 235, 0.4); }
+            50% { box-shadow: 0 0 0 8px rgba(37, 99, 235, 0); }
+        }
+        .worker-active {
+            animation: pulseGlow 1.5s infinite;
+        }
+    </style>
+</head>
+<body class="min-h-screen flex flex-col antialiased">
+
+    <!-- Уведомление (Toast / Message Box вместо alert) -->
+    <div id="toast-container" class="fixed bottom-5 right-5 z-50 flex flex-col gap-2 pointer-events-none"></div>
+
+    <!-- Верхняя корпоративно-инженерная шапка -->
+    <header class="bg-white border-b border-slate-200 sticky top-0 z-30 shadow-xs">
+        <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-3.5">
+            <div class="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4">
+                <!-- Логотип и название проекта -->
+                <div class="flex items-start sm:items-center gap-3.5">
+                    <div class="w-11 h-11 rounded-xl bg-gradient-to-br from-blue-600 to-emerald-600 flex items-center justify-center text-white shadow-md shrink-0">
+                        <i data-lucide="database-zap" class="w-6 h-6"></i>
+                    </div>
+                    <div>
+                        <div class="flex flex-wrap items-center gap-2">
+                            <h1 class="text-lg sm:text-xl font-bold text-slate-900 tracking-tight">Миграция без потери данных</h1>
+                            <span class="inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-50 text-emerald-700 border border-emerald-200">
+                                <span class="w-1.5 h-1.5 rounded-full bg-emerald-500"></span>
+                                Отечественная СУБД • 0% потерь
+                            </span>
+                        </div>
+                        <p class="text-xs sm:text-sm text-slate-500 mt-0.5">
+                            Прототип импортозамещения СУБД <span class="font-mono text-slate-700">Microsoft SQL Server</span> → <span class="font-mono text-blue-700 font-medium">Postgres Pro</span>
+                        </p>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Навигация по 4 вкладкам -->
+            <nav class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2.5 mt-4" aria-label="Разделы прототипа">
+                <button onclick="switchTab('tab-compare')" id="btn-tab-compare" class="tab-active flex items-center justify-between px-4 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
+                    <span class="flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-lg bg-white/20 flex items-center justify-center text-xs font-bold">1</span>
+                        <span>Сравнение 3 СУБД</span>
+                    </span>
+                    <i data-lucide="bar-chart-3" class="w-4 h-4 opacity-80"></i>
+                </button>
+
+                <button onclick="switchTab('tab-mssql')" id="btn-tab-mssql" class="tab-inactive flex items-center justify-between px-4 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
+                    <span class="flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center text-xs font-bold">2</span>
+                        <span>Тестовая БД (MS SQL)</span>
+                    </span>
+                    <i data-lucide="table-2" class="w-4 h-4 opacity-70"></i>
+                </button>
+
+                <button onclick="switchTab('tab-pipeline')" id="btn-tab-pipeline" class="tab-inactive flex items-center justify-between px-4 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
+                    <span class="flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-lg bg-slate-100 text-slate-700 flex items-center justify-center text-xs font-bold">3</span>
+                        <span>Схема переноса (7 этапов)</span>
+                    </span>
+                    <i data-lucide="git-merge" class="w-4 h-4 opacity-70"></i>
+                </button>
+
+                <button onclick="switchTab('tab-simulator')" id="btn-tab-simulator" class="tab-inactive flex items-center justify-between px-4 py-2.5 rounded-xl text-sm font-semibold transition-all text-left">
+                    <span class="flex items-center gap-2.5">
+                        <span class="w-6 h-6 rounded-lg bg-emerald-100 text-emerald-700 flex items-center justify-center text-xs font-bold">4</span>
+                        <span>Симулятор миграции (Демо)</span>
+                    </span>
+                    <i data-lucide="play-circle" class="w-4 h-4 text-emerald-600"></i>
+                </button>
+            </nav>
+        </div>
+    </header>
+
+    <!-- Основной контент -->
+    <main class="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6">
+
+        <!-- =====================================================================
+             ВКЛАДКА 1: СРАВНЕНИЕ 3 РОССИЙСКИХ СУБД + НАГРУЗОЧНОЕ ТЕСТИРОВАНИЕ
+             ===================================================================== -->
+        <section id="tab-compare" class="space-y-6">
+            <!-- Вводная плашка и фильтры -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4 pb-4 border-b border-slate-100">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900">Разрез отечественных СУБД для замены Microsoft SQL Server</h2>
+                        <p class="text-sm text-slate-500 mt-1">Оценка 3 российских СУБД по функционалу, совместимости, производительности и архитектуре ПО.</p>
+                    </div>
+                    <div class="flex flex-wrap items-center gap-2">
+                        <button onclick="runBenchmarkSimulation()" id="btn-run-bench" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-semibold shadow-sm transition-all cursor-pointer">
+                            <i data-lucide="gauge" class="w-4 h-4"></i>
+                            <span>Запустить нагрузочный тест (1 млн записей)</span>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Интерактивные фильтры -->
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3 pt-4">
+                    <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 cursor-pointer transition-colors">
+                        <input type="checkbox" id="filter-fstek" checked onchange="applySoftwareFilters()" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                        <span class="text-xs font-semibold text-slate-700">Сертифицированная защита и аудит</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 cursor-pointer transition-colors">
+                        <input type="checkbox" id="filter-reestr" checked onchange="applySoftwareFilters()" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                        <span class="text-xs font-semibold text-slate-700">Единый реестр российского ПО Минцифры</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 cursor-pointer transition-colors">
+                        <input type="checkbox" id="filter-migration" onchange="applySoftwareFilters()" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                        <span class="text-xs font-semibold text-slate-700">Встроенные средства миграции с MS SQL</span>
+                    </label>
+                    <label class="flex items-center gap-2.5 p-3 rounded-xl border border-slate-200 bg-slate-50/70 hover:bg-slate-50 cursor-pointer transition-colors">
+                        <input type="checkbox" id="filter-speed" onchange="applySoftwareFilters()" class="w-4 h-4 text-blue-600 rounded border-slate-300 focus:ring-blue-500">
+                        <span class="text-xs font-semibold text-slate-700">Пакетная загрузка &gt; 40 000 строк/сек</span>
+                    </label>
+                </div>
+            </div>
+
+            <!-- Блок 1А: Сравнение 3 Российских СУБД -->
+            <div class="bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+                <div class="px-5 py-4 bg-slate-50 border-b border-slate-200 flex flex-wrap items-center justify-between gap-2">
+                    <div class="flex items-center gap-2.5">
+                        <span class="w-2.5 h-2.5 rounded-full bg-blue-600"></span>
+                        <h3 class="font-bold text-slate-800">1. Сравнительная матрица российских СУБД (замена Microsoft SQL Server)</h3>
+                    </div>
+                    <span class="text-xs font-medium text-slate-500">Ядро: PostgreSQL (объектно-реляционная архитектура)</span>
+                </div>
+
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left border-collapse" id="dbms-table">
+                        <thead>
+                            <tr class="border-b border-slate-200 bg-slate-50/50 text-xs font-bold text-slate-500 uppercase tracking-wider">
+                                <th class="py-3.5 px-5 w-1/4">Критерий оценки</th>
+                                <th class="py-3.5 px-5 w-1/4 bg-blue-50/60 text-blue-900 border-x border-blue-100">
+                                    <div class="flex items-center justify-between">
+                                        <span>Postgres Pro Enterprise</span>
+                                        <span class="px-2 py-0.5 text-[10px] rounded-full bg-emerald-600 text-white font-bold">Рекомендуемо</span>
+                                    </div>
+                                </th>
+                                <th class="py-3.5 px-5 w-1/4">Tantor SE (Группа Астра)</th>
+                                <th class="py-3.5 px-5 w-1/4">СУБД Jatoba (Газинформсервис)</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200 text-sm">
+                            <tr data-fstek="true" data-reestr="true" data-migration="true" data-speed="true">
+                                <td class="py-3.5 px-5 font-semibold text-slate-700">Уровень защиты и доверия</td>
+                                <td class="py-3.5 px-5 bg-blue-50/30 border-x border-blue-100 font-medium text-emerald-700">4 уровень доверия, мандатный контроль</td>
+                                <td class="py-3.5 px-5 text-slate-700">4 уровень доверия, встроенная защита</td>
+                                <td class="py-3.5 px-5 text-slate-700">4 уровень доверия, усиленный аудит ИБ</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3.5 px-5 font-semibold text-slate-700">Реестр Минцифры РФ</td>
+                                <td class="py-3.5 px-5 bg-blue-50/30 border-x border-blue-100 text-slate-800">Запись № 155 (одобрено для госсектора)</td>
+                                <td class="py-3.5 px-5 text-slate-700">Запись № 14138</td>
+                                <td class="py-3.5 px-5 text-slate-700">Запись № 4660</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3.5 px-5 font-semibold text-slate-700">Совместимость логики (T-SQL → PL/pgSQL)</td>
+                                <td class="py-3.5 px-5 bg-blue-50/30 border-x border-blue-100 text-slate-800">Высокая: расширение <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">pg_tsparser</code>, поддержка <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">uuid-ossp</code>, <code class="text-xs bg-slate-100 px-1.5 py-0.5 rounded">tds_fdw</code></td>
+                                <td class="py-3.5 px-5 text-slate-700">Высокая: совместимость с PostgreSQL 15/16 + Tantor Platform</td>
+                                <td class="py-3.5 px-5 text-slate-700">Средне-высокая: требуется ручная адаптация процедур T-SQL</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3.5 px-5 font-semibold text-slate-700">Инструменты миграции с MS SQL</td>
+                                <td class="py-3.5 px-5 bg-blue-50/30 border-x border-blue-100 text-slate-800"><span class="font-semibold text-blue-700">pgloader + Ora2Pg/pg_migrate</span>, параллельный COPY</td>
+                                <td class="py-3.5 px-5 text-slate-700">Tantor Migration Tool + pgloader</td>
+                                <td class="py-3.5 px-5 text-slate-700">Стандартный pg_dump / pgloader через ODBC</td>
+                            </tr>
+                            <tr>
+                                <td class="py-3.5 px-5 font-semibold text-slate-700">Информационная безопасность и аудит</td>
+                                <td class="py-3.5 px-5 bg-blue-50/30 border-x border-blue-100 text-slate-800">pgAudit, мандатный доступ, маскирование данных</td>
+                                <td class="py-3.5 px-5 text-slate-700">pgAudit + единый мониторинг Tantor</td>
+                                <td class="py-3.5 px-5 text-slate-700">Встроенная подсистема регистрации событий ИБ</td>
+                            </tr>
+                            <!-- Строка результатов нагрузочного тестирования -->
+                            <tr class="bg-slate-50/80">
+                                <td class="py-4 px-5 font-bold text-slate-900">
+                                    <div>Тест пакетной загрузки (1 000 000 строк)</div>
+                                    <div class="text-xs font-normal text-slate-500 mt-0.5">4 параллельных потока, таблица SimulationRuns</div>
+                                </td>
+                                <td class="py-4 px-5 bg-blue-50/50 border-x border-blue-100">
+                                    <div class="flex items-center justify-between text-xs font-bold text-blue-800 mb-1">
+                                        <span id="bench-pgpro-speed">54 200 строк/сек</span>
+                                        <span id="bench-pgpro-time" class="text-emerald-700">18.4 сек</span>
+                                    </div>
+                                    <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+                                        <div id="bench-pgpro-bar" class="bg-emerald-600 h-2.5 rounded-full transition-all duration-700" style="width: 94%"></div>
+                                    </div>
+                                </td>
+                                <td class="py-4 px-5">
+                                    <div class="flex items-center justify-between text-xs font-bold text-slate-700 mb-1">
+                                        <span id="bench-tantor-speed">46 800 строк/сек</span>
+                                        <span id="bench-tantor-time" class="text-slate-600">21.3 сек</span>
+                                    </div>
+                                    <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+                                        <div id="bench-tantor-bar" class="bg-blue-600 h-2.5 rounded-full transition-all duration-700" style="width: 82%"></div>
+                                    </div>
+                                </td>
+                                <td class="py-4 px-5">
+                                    <div class="flex items-center justify-between text-xs font-bold text-slate-700 mb-1">
+                                        <span id="bench-jatoba-speed">38 500 строк/сек</span>
+                                        <span id="bench-jatoba-time" class="text-slate-600">25.9 сек</span>
+                                    </div>
+                                    <div class="w-full bg-slate-200 rounded-full h-2.5 overflow-hidden">
+                                        <div id="bench-jatoba-bar" class="bg-slate-500 h-2.5 rounded-full transition-all duration-700" style="width: 68%"></div>
+                                    </div>
+                                </td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+            </div>
+
+            <!-- Итоговое обоснование выбора СУБД -->
+            <div class="bg-gradient-to-r from-slate-900 to-blue-950 rounded-2xl p-5 text-white shadow-md flex flex-col md:flex-row items-start md:items-center justify-between gap-4">
+                <div class="space-y-1">
+                    <div class="text-xs font-bold uppercase tracking-wider text-emerald-400">Итоговое инженерное заключение</div>
+                    <h4 class="text-base sm:text-lg font-bold">Целевая отечественная СУБД: Postgres Pro Enterprise</h4>
+                    <p class="text-xs sm:text-sm text-slate-300 max-w-3xl">
+                        СУБД полностью закрывает требования информационной безопасности и импортозамещения, обеспечивает максимальную скорость параллельной загрузки через <code class="text-emerald-300">pgloader</code> (54.2 тыс. строк/сек) и сохраняет целостность транзакций ПО.
+                    </p>
+                </div>
+                <button onclick="switchTab('tab-mssql')" class="px-4 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-600 text-slate-950 font-bold text-xs sm:text-sm shrink-0 transition-colors cursor-pointer">
+                    Перейти к тестовой БД MS SQL →
+                </button>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             ВКЛАДКА 2: ТЕСТОВАЯ БАЗА ДАННЫХ MS SQL SERVER (LabBusinessModels_MSSQL)
+             ===================================================================== -->
+        <section id="tab-mssql" class="hidden space-y-6">
+            <!-- Заголовок и действия со скриптом -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                <div>
+                    <div class="flex items-center gap-2.5">
+                        <h2 class="text-lg font-bold text-slate-900">Модельная БД лаборатории: <span class="font-mono text-blue-700">LabBusinessModels_MSSQL</span></h2>
+                        <span class="px-2.5 py-0.5 rounded-md text-xs font-mono font-semibold bg-amber-50 text-amber-800 border border-amber-200">MS SQL Server 2019/2022</span>
+                    </div>
+                    <p class="text-sm text-slate-500 mt-1">
+                        Реалистичная база данных для демонстрации переноса: содержит сложные типы T-SQL (<code class="text-xs bg-slate-100 px-1 rounded">uniqueidentifier</code>, <code class="text-xs bg-slate-100 px-1 rounded">datetime</code>, <code class="text-xs bg-slate-100 px-1 rounded">nvarchar</code>, <code class="text-xs bg-slate-100 px-1 rounded">money</code>, <code class="text-xs bg-slate-100 px-1 rounded">bit</code>), связи FK, хранимую процедуру и триггер аудита.
+                    </p>
+                </div>
+                <div class="flex flex-wrap items-center gap-2.5 shrink-0">
+                    <button onclick="copyMSSQLScript()" class="inline-flex items-center gap-2 px-3.5 py-2.5 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-xs sm:text-sm font-semibold transition-all cursor-pointer">
+                        <i data-lucide="copy" class="w-4 h-4"></i>
+                        <span>Копировать T-SQL</span>
+                    </button>
+                    <button onclick="downloadMSSQLScript()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs sm:text-sm font-semibold shadow-sm transition-all cursor-pointer">
+                        <i data-lucide="download" class="w-4 h-4"></i>
+                        <span>Скачать .sql для SSMS</span>
+                    </button>
+                </div>
+            </div>
+
+            <!-- Сетка: слева ER-инспектор таблиц, справа живой T-SQL скрипт -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Левая колонка (5/12): Структура таблиц, процедуры и триггера -->
+                <div class="lg:col-span-5 space-y-4">
+                    <!-- Переключатель объектов БД -->
+                    <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                        <h3 class="text-xs font-bold uppercase tracking-wider text-slate-400 mb-3">Объекты базы данных (Инвентаризация)</h3>
+                        <div class="grid grid-cols-2 gap-2" id="db-object-buttons">
+                            <button onclick="selectDbObject('Clients')" id="obj-btn-Clients" class="p-2.5 rounded-xl border border-blue-600 bg-blue-50 text-blue-900 text-left transition-all cursor-pointer">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-mono text-xs font-bold">dbo.Clients</span>
+                                    <span class="text-[10px] bg-blue-200/70 px-1.5 py-0.5 rounded font-semibold">Таблица</span>
+                                </div>
+                                <div class="text-[11px] text-slate-600 mt-1">Заказчики и организации (1 250 строк)</div>
+                            </button>
+
+                            <button onclick="selectDbObject('BusinessModels')" id="obj-btn-BusinessModels" class="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-left transition-all cursor-pointer">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-mono text-xs font-bold">dbo.BusinessModels</span>
+                                    <span class="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded font-semibold">FK → Clients</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-1">Модели процессов (8 400 строк)</div>
+                            </button>
+
+                            <button onclick="selectDbObject('SimulationRuns')" id="obj-btn-SimulationRuns" class="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-left transition-all cursor-pointer">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-mono text-xs font-bold">dbo.SimulationRuns</span>
+                                    <span class="text-[10px] bg-slate-100 px-1.5 py-0.5 rounded font-semibold">FK → Models</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-1">Прогоны симуляций (142 000 строк)</div>
+                            </button>
+
+                            <button onclick="selectDbObject('AuditLogs')" id="obj-btn-AuditLogs" class="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-left transition-all cursor-pointer">
+                                <div class="flex items-center justify-between">
+                                    <span class="font-mono text-xs font-bold">dbo.AuditLogs</span>
+                                    <span class="text-[10px] bg-emerald-100 text-emerald-800 px-1.5 py-0.5 rounded font-semibold">Аудит ИБ</span>
+                                </div>
+                                <div class="text-[11px] text-slate-500 mt-1">Журнал событий ИБ (98 350 строк)</div>
+                            </button>
+                        </div>
+
+                        <!-- Хранимая процедура и триггер -->
+                        <div class="grid grid-cols-2 gap-2 mt-2 pt-2 border-t border-slate-100">
+                            <button onclick="selectDbObject('Procedure')" id="obj-btn-Procedure" class="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-left transition-all cursor-pointer">
+                                <div class="font-mono text-xs font-bold text-indigo-700">sp_CalculateModelMetrics</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">Хранимая процедура (T-SQL)</div>
+                            </button>
+                            <button onclick="selectDbObject('Trigger')" id="obj-btn-Trigger" class="p-2.5 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-800 text-left transition-all cursor-pointer">
+                                <div class="font-mono text-xs font-bold text-amber-700">trg_AuditSimulationInsert</div>
+                                <div class="text-[11px] text-slate-500 mt-0.5">Триггер логирования ИБ</div>
+                            </button>
+                        </div>
+                    </div>
+
+                    <!-- Детальная карточка выбранного объекта БД -->
+                    <div id="db-object-details" class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                        <!-- Заполняется динамически из JS -->
+                    </div>
+                </div>
+
+                <!-- Правая колонка (7/12): Готовый SQL-скрипт для SSMS -->
+                <div class="lg:col-span-7 bg-slate-900 rounded-2xl border border-slate-800 overflow-hidden shadow-md flex flex-col">
+                    <div class="px-4 py-3 bg-slate-950 border-b border-slate-800 flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <span class="w-3 h-3 rounded-full bg-rose-500"></span>
+                            <span class="w-3 h-3 rounded-full bg-amber-400"></span>
+                            <span class="w-3 h-3 rounded-full bg-emerald-500"></span>
+                            <span class="ml-2 font-mono text-xs text-slate-300">LabBusinessModels_MSSQL_Setup.sql (SSMS Ready)</span>
+                        </div>
+                        <span class="text-[11px] font-mono text-emerald-400">250 000 записей (с учётом генератора)</span>
+                    </div>
+                    <pre id="mssql-code-preview" class="p-4 text-xs font-mono text-slate-200 overflow-auto code-scroll max-h-[540px] leading-relaxed"></pre>
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             ВКЛАДКА 3: СХЕМА И ПАЙПЛАЙН МИГРАЦИИ (7 ЭТАПОВ) + ТРАНСЛЯТОР T-SQL
+             ===================================================================== -->
+        <section id="tab-pipeline" class="hidden space-y-6">
+            <!-- Визуальная архитектура замены СУБД -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-3 mb-5">
+                    <div>
+                        <h2 class="text-lg font-bold text-slate-900">Архитектурная схема переноса базы данных</h2>
+                        <p class="text-sm text-slate-500">Полный отказ от импортозависимой СУБД: миграция схемы, типов данных, таблиц и серверной логики.</p>
+                    </div>
+                    <span class="inline-flex items-center gap-1.5 px-3 py-1 rounded-xl bg-blue-50 text-blue-700 text-xs font-bold border border-blue-200">
+                        <i data-lucide="arrow-right-left" class="w-3.5 h-3.5"></i>
+                        Zero Data Loss Pipeline
+                    </span>
+                </div>
+
+                <!-- Блок сравнения "Было (MS SQL Server)" -> "Инструмент миграции" -> "Стало (Postgres Pro)" -->
+                <div class="grid grid-cols-1 lg:grid-cols-11 gap-4 items-stretch">
+                    <!-- Исходный контур -->
+                    <div class="lg:col-span-4 rounded-2xl border-2 border-rose-200 bg-rose-50/40 p-4 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-bold uppercase tracking-wider text-rose-700">Исходная СУБД (Импортозависимая)</span>
+                                <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-rose-100 text-rose-800">Риск зависимости</span>
+                            </div>
+                            <div class="space-y-2 mt-3">
+                                <div class="bg-white p-3 rounded-xl border border-rose-200/80">
+                                    <div class="text-[11px] text-slate-400 font-semibold">СУБД и диалект SQL</div>
+                                    <div class="text-sm font-bold text-slate-800">Microsoft SQL Server (T-SQL)</div>
+                                </div>
+                                <div class="bg-white p-3 rounded-xl border border-rose-200/80">
+                                    <div class="text-[11px] text-slate-400 font-semibold">Серверная логика БД</div>
+                                    <div class="text-sm font-bold text-slate-800">Хранимые процедуры, триггеры, представления T-SQL</div>
+                                </div>
+                                <div class="bg-white p-3 rounded-xl border border-rose-200/80">
+                                    <div class="text-[11px] text-slate-400 font-semibold">Драйвер доступа ПО</div>
+                                    <div class="text-sm font-bold text-slate-800">SqlClient / ODBC Driver for SQL Server</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-3 pt-2 border-t border-rose-200/60 text-xs text-rose-800 font-medium">
+                            Риск: прекращение поддержки, санкционные ограничения, несоответствие требованиям ИБ.
+                        </div>
+                    </div>
+
+                    <!-- Шлюз / Инструмент миграции -->
+                    <div class="lg:col-span-3 rounded-2xl border-2 border-blue-500 bg-blue-600 text-white p-4 flex flex-col justify-between shadow-md">
+                        <div>
+                            <div class="text-xs font-bold uppercase tracking-wider text-blue-200 mb-1">Ядро переноса</div>
+                            <h3 class="text-base font-bold">Инструмент миграции БД</h3>
+                            <ul class="mt-3 space-y-2 text-xs text-blue-50">
+                                <li class="flex items-center gap-2 bg-blue-700/60 p-2 rounded-lg">
+                                    <i data-lucide="scan-search" class="w-4 h-4 text-emerald-300 shrink-0"></i>
+                                    <span>Авто-инвентаризация схем и FK</span>
+                                </li>
+                                <li class="flex items-center gap-2 bg-blue-700/60 p-2 rounded-lg">
+                                    <i data-lucide="cpu" class="w-4 h-4 text-emerald-300 shrink-0"></i>
+                                    <span>Параллельный поток (pgloader, 4 воркера)</span>
+                                </li>
+                                <li class="flex items-center gap-2 bg-blue-700/60 p-2 rounded-lg">
+                                    <i data-lucide="file-check-2" class="w-4 h-4 text-emerald-300 shrink-0"></i>
+                                    <span>SHA-256 сверка до и после</span>
+                                </li>
+                                <li class="flex items-center gap-2 bg-blue-700/60 p-2 rounded-lg">
+                                    <i data-lucide="rotate-ccw" class="w-4 h-4 text-amber-300 shrink-0"></i>
+                                    <span>Мгновенный откат к снэпшоту</span>
+                                </li>
+                            </ul>
+                        </div>
+                        <div class="mt-3 text-center text-[11px] font-mono bg-blue-950/50 py-1.5 rounded-lg text-emerald-300">
+                            Потеря данных: 0.00%
+                        </div>
+                    </div>
+
+                    <!-- Целевой отечественный контур -->
+                    <div class="lg:col-span-4 rounded-2xl border-2 border-emerald-300 bg-emerald-50/40 p-4 flex flex-col justify-between">
+                        <div>
+                            <div class="flex items-center justify-between mb-2">
+                                <span class="text-xs font-bold uppercase tracking-wider text-emerald-800">Целевая СУБД (Отечественная)</span>
+                                <span class="px-2 py-0.5 text-[10px] font-bold rounded bg-emerald-600 text-white">Реестр РФ</span>
+                            </div>
+                            <div class="space-y-2 mt-3">
+                                <div class="bg-white p-3 rounded-xl border border-emerald-200">
+                                    <div class="text-[11px] text-slate-400 font-semibold">СУБД и диалект SQL</div>
+                                    <div class="text-sm font-bold text-slate-800">Postgres Pro Enterprise (PL/pgSQL)</div>
+                                </div>
+                                <div class="bg-white p-3 rounded-xl border border-emerald-200">
+                                    <div class="text-[11px] text-slate-400 font-semibold">Серверная логика и аудит ИБ</div>
+                                    <div class="text-sm font-bold text-slate-800">Функции, триггеры PL/pgSQL + pgAudit</div>
+                                </div>
+                                <div class="bg-white p-3 rounded-xl border border-emerald-200">
+                                    <div class="text-[11px] text-slate-400 font-semibold">Драйвер доступа ПО</div>
+                                    <div class="text-sm font-bold text-slate-800">Npgsql / psycopg3 (строка подключения)</div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="mt-3 pt-2 border-t border-emerald-200 text-xs text-emerald-800 font-medium">
+                            Результат: полное соответствие требованиям ИБ, ПО работает штатно.
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- 7 Этапов последовательности переноса -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <h3 class="text-base font-bold text-slate-900 mb-4">7-этапный регламент миграции без потери данных</h3>
+                <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-7 gap-2.5">
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                        <div>
+                            <span class="inline-block px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold mb-2">Этап 1</span>
+                            <h4 class="text-xs font-bold text-slate-800">Инвентаризация</h4>
+                            <p class="text-[11px] text-slate-500 mt-1">Сбор метаданных таблиц, связей FK, индексов, процедур и триггеров.</p>
+                        </div>
+                        <div class="mt-2 pt-2 border-t border-slate-200 text-[10px] font-semibold text-blue-700">Выход: Карта данных</div>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                        <div>
+                            <span class="inline-block px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold mb-2">Этап 2</span>
+                            <h4 class="text-xs font-bold text-slate-800">Эталон и копии</h4>
+                            <p class="text-[11px] text-slate-500 mt-1">Создание резервной и тестовой копий. Снятие COUNT(*) и хешей SHA-256.</p>
+                        </div>
+                        <div class="mt-2 pt-2 border-t border-slate-200 text-[10px] font-semibold text-blue-700">Выход: Эталон метрик</div>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                        <div>
+                            <span class="inline-block px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold mb-2">Этап 3</span>
+                            <h4 class="text-xs font-bold text-slate-800">Маппинг типов</h4>
+                            <p class="text-[11px] text-slate-500 mt-1">Явное задание правил преобразования типов (datetime, money, uuid).</p>
+                        </div>
+                        <div class="mt-2 pt-2 border-t border-slate-200 text-[10px] font-semibold text-blue-700">Выход: Правила DDL</div>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                        <div>
+                            <span class="inline-block px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold mb-2">Этап 4</span>
+                            <h4 class="text-xs font-bold text-slate-800">Пакетный перенос</h4>
+                            <p class="text-[11px] text-slate-500 mt-1">Параллельная загрузка в Postgres Pro через pgloader (4 потока).</p>
+                        </div>
+                        <div class="mt-2 pt-2 border-t border-slate-200 text-[10px] font-semibold text-blue-700">Выход: БД в целевой СУБД</div>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                        <div>
+                            <span class="inline-block px-2 py-0.5 rounded bg-blue-600 text-white text-xs font-bold mb-2">Этап 5</span>
+                            <h4 class="text-xs font-bold text-slate-800">Трансляция кода</h4>
+                            <p class="text-[11px] text-slate-500 mt-1">Перевод процедур и триггеров T-SQL на PL/pgSQL, адаптация запросов ПО.</p>
+                        </div>
+                        <div class="mt-2 pt-2 border-t border-slate-200 text-[10px] font-semibold text-blue-700">Выход: Рабочие объекты</div>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                        <div>
+                            <span class="inline-block px-2 py-0.5 rounded bg-emerald-600 text-white text-xs font-bold mb-2">Этап 6</span>
+                            <h4 class="text-xs font-bold text-slate-800">Автосверка и тесты</h4>
+                            <p class="text-[11px] text-slate-500 mt-1">Сверка строк, хешей, FK и прогон функциональных тестов ПО.</p>
+                        </div>
+                        <div class="mt-2 pt-2 border-t border-slate-200 text-[10px] font-semibold text-emerald-700">Выход: Акт сверки ИБ</div>
+                    </div>
+
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 flex flex-col justify-between">
+                        <div>
+                            <span class="inline-block px-2 py-0.5 rounded bg-emerald-600 text-white text-xs font-bold mb-2">Этап 7</span>
+                            <h4 class="text-xs font-bold text-slate-800">Переключение / Откат</h4>
+                            <p class="text-[11px] text-slate-500 mt-1">Перевод ПО на Postgres Pro; исходная БД в режиме Read-Only до приёмки.</p>
+                        </div>
+                        <div class="mt-2 pt-2 border-t border-slate-200 text-[10px] font-semibold text-emerald-700">Выход: Промышленный ввод</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Матрица маппинга типов + Живой транслятор T-SQL -> PL/pgSQL -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Таблица маппинга типов (5/12) -->
+                <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 overflow-hidden shadow-xs">
+                    <div class="px-4 py-3.5 bg-slate-50 border-b border-slate-200">
+                        <h3 class="text-sm font-bold text-slate-800">Матрица преобразования типов данных</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Явные правила для исключения искажения дат и финансов</p>
+                    </div>
+                    <table class="w-full text-left text-xs">
+                        <thead class="bg-slate-50/70 border-b border-slate-200 text-slate-500 font-bold">
+                            <tr>
+                                <th class="py-2.5 px-4">MS SQL (T-SQL)</th>
+                                <th class="py-2.5 px-4">Postgres Pro</th>
+                                <th class="py-2.5 px-4">Критичность / Примечание</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-100">
+                            <tr>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-rose-700">datetime</td>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-emerald-700">timestamp(3)</td>
+                                <td class="py-2.5 px-4 text-slate-600">Без сдвига часового пояса (не timestamptz)</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-rose-700">uniqueidentifier</td>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-emerald-700">uuid</td>
+                                <td class="py-2.5 px-4 text-slate-600">NEWID() → gen_random_uuid()</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-rose-700">nvarchar(N)</td>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-emerald-700">varchar(N) / text</td>
+                                <td class="py-2.5 px-4 text-slate-600">Полная поддержка UTF-8 (кириллица)</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-rose-700">money</td>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-emerald-700">numeric(19,4)</td>
+                                <td class="py-2.5 px-4 text-slate-600">Точная арифметика без округления float</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-rose-700">bit</td>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-emerald-700">boolean</td>
+                                <td class="py-2.5 px-4 text-slate-600">1/0 → TRUE/FALSE в WHERE</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-rose-700">IDENTITY(1,1)</td>
+                                <td class="py-2.5 px-4 font-mono font-semibold text-emerald-700">GENERATED ALWAYS AS IDENTITY</td>
+                                <td class="py-2.5 px-4 text-slate-600">Сброс sequence на MAX(id)+1</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Транслятор кода T-SQL -> PL/pgSQL (7/12) -->
+                <div class="lg:col-span-7 bg-white rounded-2xl border border-slate-200 p-4 shadow-xs flex flex-col justify-between">
+                    <div class="flex flex-wrap items-center justify-between gap-2 pb-3 border-b border-slate-100">
+                        <div>
+                            <h3 class="text-sm font-bold text-slate-800">Транслятор серверной логики: T-SQL → PL/pgSQL</h3>
+                            <p class="text-xs text-slate-500">Автоматическая конвертация процедуры расчёта метрик <code class="text-blue-700">sp_CalculateModelMetrics</code></p>
+                        </div>
+                        <button onclick="translateTSQLDemo()" class="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-emerald-600 hover:bg-emerald-700 text-white text-xs font-semibold transition-colors cursor-pointer">
+                            <i data-lucide="wand-2" class="w-3.5 h-3.5"></i>
+                            <span>Конвертировать в PL/pgSQL</span>
+                        </button>
+                    </div>
+
+                    <div class="grid grid-cols-1 md:grid-cols-2 gap-3 mt-3">
+                        <div>
+                            <div class="text-[11px] font-bold text-rose-700 mb-1 flex items-center justify-between">
+                                <span>Исходный T-SQL (MS SQL Server)</span>
+                                <span class="font-mono text-[10px] text-slate-400">SQL Server 2022</span>
+                            </div>
+                            <pre class="bg-slate-900 text-slate-200 p-3 rounded-xl text-[11px] font-mono overflow-x-auto leading-relaxed h-56 code-scroll">CREATE PROCEDURE dbo.sp_CalculateModelMetrics
+    @ModelId UNIQUEIDENTIFIER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT TOP 10
+        r.RunId,
+        ISNULL(r.ExecutionCost, 0) AS Cost,
+        DATEDIFF(MILLISECOND, r.StartedAt, GETDATE()) AS ElapsedMs
+    FROM dbo.SimulationRuns r
+    WHERE r.ModelId = @ModelId
+      AND r.IsSuccessful = 1
+    ORDER BY r.StartedAt DESC;
+END;</pre>
+                        </div>
+
+                        <div>
+                            <div class="text-[11px] font-bold text-emerald-700 mb-1 flex items-center justify-between">
+                                <span>Целевой PL/pgSQL (Postgres Pro)</span>
+                                <span id="translator-status" class="font-mono text-[10px] text-emerald-600">Готово к конвертации</span>
+                            </div>
+                            <pre id="plpgsql-output" class="bg-slate-950 text-emerald-300 p-3 rounded-xl text-[11px] font-mono overflow-x-auto leading-relaxed h-56 code-scroll">-- Нажмите «Конвертировать в PL/pgSQL»
+-- для демонстрации автоматической замены:
+-- 1. UNIQUEIDENTIFIER -> UUID
+-- 2. ISNULL() -> COALESCE()
+-- 3. GETDATE() -> CURRENT_TIMESTAMP
+-- 4. TOP 10 -> LIMIT 10
+-- 5. IsSuccessful = 1 -> TRUE</pre>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+        <!-- =====================================================================
+             ВКЛАДКА 4: ИНТЕРАКТИВНЫЙ СИМУЛЯТОР МИГРАЦИИ (ДЕМО ДЛЯ ЗАКАЗЧИКА)
+             ===================================================================== -->
+        <section id="tab-simulator" class="hidden space-y-6">
+            <!-- Верхняя панель управления демонстрацией -->
+            <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs">
+                <div class="flex flex-col lg:flex-row lg:items-center justify-between gap-4">
+                    <div>
+                        <div class="flex items-center gap-2">
+                            <span class="w-2.5 h-2.5 rounded-full bg-emerald-500 animate-ping"></span>
+                            <h2 class="text-lg font-bold text-slate-900">Стенд демонстрации миграции БД (Режим реального времени)</h2>
+                        </div>
+                        <p class="text-sm text-slate-500 mt-1">
+                            Перенос <span class="font-mono font-semibold text-slate-700">LabBusinessModels_MSSQL</span> (250 000 записей, 4 таблицы, FK, процедуры) → <span class="font-mono font-semibold text-blue-700">Postgres Pro Enterprise</span>.
+                        </p>
+                    </div>
+
+                    <div class="flex flex-wrap items-center gap-2.5">
+                        <button onclick="startMigrationSimulation()" id="btn-start-sim" class="inline-flex items-center gap-2 px-5 py-3 rounded-xl bg-emerald-600 hover:bg-emerald-700 text-white text-sm font-bold shadow-md transition-all cursor-pointer">
+                            <i data-lucide="play" class="w-4 h-4 fill-current"></i>
+                            <span>Запустить тестовую миграцию</span>
+                        </button>
+
+                        <button onclick="simulateFailureAndRollback()" id="btn-fail-sim" class="inline-flex items-center gap-2 px-4 py-3 rounded-xl bg-amber-500 hover:bg-amber-600 text-slate-950 text-sm font-bold shadow-xs transition-all cursor-pointer">
+                            <i data-lucide="alert-triangle" class="w-4 h-4"></i>
+                            <span>Имитация сбоя и отката (&lt; 30 сек)</span>
+                        </button>
+
+                        <button onclick="resetSimulation()" class="inline-flex items-center gap-1.5 px-3.5 py-3 rounded-xl border border-slate-300 bg-white hover:bg-slate-50 text-slate-700 text-sm font-semibold transition-all cursor-pointer" title="Сбросить стенд">
+                            <i data-lucide="rotate-ccw" class="w-4 h-4"></i>
+                        </button>
+                    </div>
+                </div>
+
+                <!-- Прогресс-бар 7 этапов -->
+                <div class="mt-5 pt-4 border-t border-slate-100">
+                    <div class="flex items-center justify-between text-xs font-bold mb-2">
+                        <span id="sim-stage-label" class="text-slate-700">Статус: Ожидание запуска стенда</span>
+                        <span id="sim-percent-label" class="text-blue-700 font-mono">0%</span>
+                    </div>
+                    <div class="w-full bg-slate-100 rounded-full h-3 overflow-hidden border border-slate-200">
+                        <div id="sim-progress-bar" class="bg-gradient-to-r from-blue-600 to-emerald-500 h-3 rounded-full transition-all duration-300" style="width: 0%"></div>
+                    </div>
+
+                    <!-- Индикаторы 7 шагов -->
+                    <div class="grid grid-cols-2 sm:grid-cols-4 lg:grid-cols-7 gap-2 mt-3" id="sim-steps-indicators">
+                        <div id="step-pill-1" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-[11px] font-semibold text-center border border-slate-200">1. Инвентаризация</div>
+                        <div id="step-pill-2" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-[11px] font-semibold text-center border border-slate-200">2. SHA-256 эталон</div>
+                        <div id="step-pill-3" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-[11px] font-semibold text-center border border-slate-200">3. Совместимость</div>
+                        <div id="step-pill-4" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-[11px] font-semibold text-center border border-slate-200">4. 4 воркера (COPY)</div>
+                        <div id="step-pill-5" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-[11px] font-semibold text-center border border-slate-200">5. PL/pgSQL код</div>
+                        <div id="step-pill-6" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-[11px] font-semibold text-center border border-slate-200">6. Сверка данных</div>
+                        <div id="step-pill-7" class="px-2.5 py-1.5 rounded-lg bg-slate-100 text-slate-500 text-[11px] font-semibold text-center border border-slate-200">7. Готовность ПО</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Ключевые KPI метрики переноса -->
+            <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-400 uppercase">Перенесено записей</span>
+                        <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">Полнота данных</span>
+                    </div>
+                    <div class="text-2xl font-extrabold text-slate-900 mt-1.5 font-mono" id="kpi-rows">0 / 250 000</div>
+                    <div class="text-xs text-emerald-600 font-semibold mt-1" id="kpi-rows-sub">Норматив: ≥ 99% (цель: 100%)</div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-400 uppercase">Ускорение (4 воркера)</span>
+                        <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">Параллелизм</span>
+                    </div>
+                    <div class="text-2xl font-extrabold text-blue-700 mt-1.5 font-mono" id="kpi-speedup">—</div>
+                    <div class="text-xs text-slate-500 font-medium mt-1" id="kpi-speedup-sub">Целевой показатель: время −40%..−50%</div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-400 uppercase">Контрольные суммы SHA-256</span>
+                        <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">Целостность</span>
+                    </div>
+                    <div class="text-2xl font-extrabold text-slate-900 mt-1.5 font-mono" id="kpi-checksum">Ожидание</div>
+                    <div class="text-xs text-slate-500 font-medium mt-1" id="kpi-checksum-sub">Сравнение слепков до и после</div>
+                </div>
+
+                <div class="bg-white rounded-2xl border border-slate-200 p-4 shadow-xs">
+                    <div class="flex items-center justify-between">
+                        <span class="text-xs font-bold text-slate-400 uppercase">Время отката (RTO)</span>
+                        <span class="px-2 py-0.5 rounded bg-blue-50 text-blue-700 text-[10px] font-bold">Отказоустойчивость</span>
+                    </div>
+                    <div class="text-2xl font-extrabold text-emerald-700 mt-1.5 font-mono" id="kpi-rollback">Снэпшот готов</div>
+                    <div class="text-xs text-slate-500 font-medium mt-1" id="kpi-rollback-sub">Норматив: восстановление &lt; 30 мин</div>
+                </div>
+            </div>
+
+            <!-- Мониторинг 4 параллельных воркеров + Живой консольный лог -->
+            <div class="grid grid-cols-1 lg:grid-cols-12 gap-6">
+                <!-- Левая часть (5/12): Состояние 4 потоков pgloader -->
+                <div class="lg:col-span-5 bg-white rounded-2xl border border-slate-200 p-4 shadow-xs space-y-3">
+                    <div class="flex items-center justify-between border-b border-slate-100 pb-2.5">
+                        <h3 class="text-sm font-bold text-slate-800">Параллельные потоки переноса (Workers)</h3>
+                        <span class="text-xs font-mono text-slate-500">batch_size = 5000</span>
+                    </div>
+
+                    <!-- Воркер 1 -->
+                    <div id="worker-card-1" class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 transition-all">
+                        <div class="flex items-center justify-between text-xs font-bold">
+                            <span class="text-slate-800">Worker #1 → <code class="text-blue-700">dbo.Clients</code></span>
+                            <span id="worker-stat-1" class="font-mono text-slate-500">0 / 1 250</span>
+                        </div>
+                        <div class="w-full bg-slate-200 rounded-full h-2 mt-2">
+                            <div id="worker-bar-1" class="bg-blue-600 h-2 rounded-full transition-all duration-200" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Воркер 2 -->
+                    <div id="worker-card-2" class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 transition-all">
+                        <div class="flex items-center justify-between text-xs font-bold">
+                            <span class="text-slate-800">Worker #2 → <code class="text-blue-700">dbo.BusinessModels</code></span>
+                            <span id="worker-stat-2" class="font-mono text-slate-500">0 / 8 400</span>
+                        </div>
+                        <div class="w-full bg-slate-200 rounded-full h-2 mt-2">
+                            <div id="worker-bar-2" class="bg-blue-600 h-2 rounded-full transition-all duration-200" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Воркер 3 -->
+                    <div id="worker-card-3" class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 transition-all">
+                        <div class="flex items-center justify-between text-xs font-bold">
+                            <span class="text-slate-800">Worker #3 → <code class="text-blue-700">dbo.SimulationRuns</code></span>
+                            <span id="worker-stat-3" class="font-mono text-slate-500">0 / 142 000</span>
+                        </div>
+                        <div class="w-full bg-slate-200 rounded-full h-2 mt-2">
+                            <div id="worker-bar-3" class="bg-emerald-600 h-2 rounded-full transition-all duration-200" style="width: 0%"></div>
+                        </div>
+                    </div>
+
+                    <!-- Воркер 4 -->
+                    <div id="worker-card-4" class="p-3 rounded-xl border border-slate-200 bg-slate-50/70 transition-all">
+                        <div class="flex items-center justify-between text-xs font-bold">
+                            <span class="text-slate-800">Worker #4 → <code class="text-blue-700">dbo.AuditLogs</code></span>
+                            <span id="worker-stat-4" class="font-mono text-slate-500">0 / 98 350</span>
+                        </div>
+                        <div class="w-full bg-slate-200 rounded-full h-2 mt-2">
+                            <div id="worker-bar-4" class="bg-emerald-600 h-2 rounded-full transition-all duration-200" style="width: 0%"></div>
+                        </div>
+                    </div>
+                </div>
+
+                <!-- Правая часть (7/12): Живой терминальный лог миграции -->
+                <div class="lg:col-span-7 bg-slate-950 rounded-2xl border border-slate-800 overflow-hidden shadow-md flex flex-col">
+                    <div class="px-4 py-3 bg-slate-900 border-b border-slate-800 flex items-center justify-between">
+                        <div class="flex items-center gap-2">
+                            <i data-lucide="terminal" class="w-4 h-4 text-emerald-400"></i>
+                            <span class="font-mono text-xs text-slate-200 font-semibold">Журнал выполнения миграции (migration-cli)</span>
+                        </div>
+                        <span class="text-[11px] font-mono text-slate-400">Режим аудита ИБ: ВКЛ</span>
+                    </div>
+                    <div id="sim-console-log" class="p-4 font-mono text-xs text-slate-300 space-y-1.5 overflow-y-auto h-72 code-scroll">
+                        <div class="text-slate-500">[Система] Стенд готов. Нажмите «Запустить тестовую миграцию» для демонстрации переноса.</div>
+                    </div>
+                </div>
+            </div>
+
+            <!-- Итоговый Акт/Отчёт о сверке (появляется после завершения) -->
+            <div id="reconciliation-report" class="hidden bg-white rounded-2xl border-2 border-emerald-500 p-6 shadow-lg space-y-5">
+                <div class="flex flex-col md:flex-row md:items-center justify-between gap-4 border-b border-slate-200 pb-4">
+                    <div>
+                        <div class="inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full bg-emerald-100 text-emerald-800 text-xs font-bold mb-1">
+                            <i data-lucide="check-circle-2" class="w-3.5 h-3.5"></i>
+                            МИГРАЦИЯ ПОДТВЕРЖДЕНА — ПОТЕРИ ДАННЫХ ОТСУТСТВУЮТ
+                        </div>
+                        <h3 class="text-lg font-bold text-slate-900">Акт автоматической сверки целостности данных и информационной безопасности</h3>
+                        <p class="text-xs text-slate-500 mt-0.5">Сводный технический отчёт о переносе базы данных на отечественную СУБД</p>
+                    </div>
+                    <button onclick="downloadReconciliationReport()" class="inline-flex items-center gap-2 px-4 py-2.5 rounded-xl bg-slate-900 hover:bg-slate-800 text-white text-xs sm:text-sm font-semibold transition-all cursor-pointer shrink-0">
+                        <i data-lucide="file-text" class="w-4 h-4"></i>
+                        <span>Скачать протокол сверки (.txt)</span>
+                    </button>
+                </div>
+
+                <!-- Таблица сверки по всем 4 таблицам -->
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left text-xs border border-slate-200 rounded-xl overflow-hidden">
+                        <thead class="bg-slate-50 border-b border-slate-200 font-bold text-slate-600">
+                            <tr>
+                                <th class="py-2.5 px-4">Таблица БД</th>
+                                <th class="py-2.5 px-4">Строк MS SQL</th>
+                                <th class="py-2.5 px-4">Строк Postgres Pro</th>
+                                <th class="py-2.5 px-4">Контрольная сумма SHA-256 (Эталон = Цель)</th>
+                                <th class="py-2.5 px-4">Внешние ключи и индексы</th>
+                                <th class="py-2.5 px-4">Вердикт</th>
+                            </tr>
+                        </thead>
+                        <tbody class="divide-y divide-slate-200 font-mono">
+                            <tr>
+                                <td class="py-2.5 px-4 font-bold text-slate-800">Clients</td>
+                                <td class="py-2.5 px-4">1 250</td>
+                                <td class="py-2.5 px-4 text-emerald-700 font-bold">1 250</td>
+                                <td class="py-2.5 px-4 text-slate-600">8f94e2a1...c41b (Совпадает)</td>
+                                <td class="py-2.5 px-4 text-slate-700">PK_Clients VALID</td>
+                                <td class="py-2.5 px-4 text-emerald-700 font-bold">100% OK</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2.5 px-4 font-bold text-slate-800">BusinessModels</td>
+                                <td class="py-2.5 px-4">8 400</td>
+                                <td class="py-2.5 px-4 text-emerald-700 font-bold">8 400</td>
+                                <td class="py-2.5 px-4 text-slate-600">3b71d90e...91a2 (Совпадает)</td>
+                                <td class="py-2.5 px-4 text-slate-700">FK_Models_Clients VALID</td>
+                                <td class="py-2.5 px-4 text-emerald-700 font-bold">100% OK</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2.5 px-4 font-bold text-slate-800">SimulationRuns</td>
+                                <td class="py-2.5 px-4">142 000</td>
+                                <td class="py-2.5 px-4 text-emerald-700 font-bold">142 000</td>
+                                <td class="py-2.5 px-4 text-slate-600">e512c09f...77d4 (Совпадает)</td>
+                                <td class="py-2.5 px-4 text-slate-700">FK_Runs_Models VALID</td>
+                                <td class="py-2.5 px-4 text-emerald-700 font-bold">100% OK</td>
+                            </tr>
+                            <tr>
+                                <td class="py-2.5 px-4 font-bold text-slate-800">AuditLogs</td>
+                                <td class="py-2.5 px-4">98 350</td>
+                                <td class="py-2.5 px-4 text-emerald-700 font-bold">98 350</td>
+                                <td class="py-2.5 px-4 text-slate-600">1a44f88c...02e9 (Совпадает)</td>
+                                <td class="py-2.5 px-4 text-slate-700">trg_AuditInsert ACTIVE</td>
+                                <td class="py-2.5 px-4 text-emerald-700 font-bold">100% OK</td>
+                            </tr>
+                        </tbody>
+                    </table>
+                </div>
+
+                <!-- Чек-лист проверки ИБ и работоспособности ПО -->
+                <div class="grid grid-cols-1 md:grid-cols-3 gap-3 pt-1">
+                    <div class="p-3 rounded-xl bg-emerald-50 border border-emerald-200 text-xs">
+                        <div class="font-bold text-emerald-900">1. Функциональный тест ПО</div>
+                        <p class="text-emerald-800 mt-1">ПО подключено к Postgres Pro. Выполнено 12 контрольных сценариев моделирования — ошибок SQL нет.</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-blue-50 border border-blue-200 text-xs">
+                        <div class="font-bold text-blue-900">2. Проверка информационной безопасности</div>
+                        <p class="text-blue-800 mt-1">Аудит pgAudit включен, ролевая модель перенесена, целостность и журналирование событий подтверждены.</p>
+                    </div>
+                    <div class="p-3 rounded-xl bg-slate-50 border border-slate-200 text-xs">
+                        <div class="font-bold text-slate-900">3. Страховочный контур (План Б)</div>
+                        <p class="text-slate-700 mt-1">Исходная БД MS SQL переведена в режим READ-ONLY на 14 дней до завершения приёмки.</p>
+                    </div>
+                </div>
+            </div>
+        </section>
+
+    </main>
+
+    <!-- =========================================================================
+         JAVASCRIPT ЛОГИКА ИНТЕРАКТИВНОГО ПРОТОТИПА
+         ========================================================================= -->
+    <script>
+        // Инициализация иконок Lucide
+        document.addEventListener('DOMContentLoaded', () => {
+            lucide.createIcons();
+            renderMSSQLCode();
+            selectDbObject('Clients');
+        });
+
+        // Уведомления (вместо alert)
+        function showToast(message, type = 'info') {
+            const container = document.getElementById('toast-container');
+            const toast = document.createElement('div');
+            const colors = {
+                info: 'bg-slate-900 text-white border-slate-700',
+                success: 'bg-emerald-700 text-white border-emerald-500',
+                warning: 'bg-amber-500 text-slate-950 border-amber-400'
+            };
+            toast.className = `pointer-events-auto px-4 py-3 rounded-xl border shadow-lg text-xs font-semibold flex items-center gap-2 transition-all duration-300 ${colors[type] || colors.info}`;
+            toast.innerHTML = `<span>${message}</span>`;
+            container.appendChild(toast);
+            setTimeout(() => {
+                toast.style.opacity = '0';
+                toast.style.transform = 'translateY(10px)';
+                setTimeout(() => toast.remove(), 300);
+            }, 3500);
+        }
+
+        // Переключение вкладок
+        function switchTab(tabId) {
+            const tabs = ['tab-compare', 'tab-mssql', 'tab-pipeline', 'tab-simulator'];
+            tabs.forEach(id => {
+                const el = document.getElementById(id);
+                const btn = document.getElementById('btn-' + id);
+                if (id === tabId) {
+                    el.classList.remove('hidden');
+                    btn.classList.remove('tab-inactive');
+                    btn.classList.add('tab-active');
+                } else {
+                    el.classList.add('hidden');
+                    btn.classList.remove('tab-active');
+                    btn.classList.add('tab-inactive');
+                }
+            });
+        }
+
+        // =========================================================================
+        // ВКЛАДКА 1: ФИЛЬТРЫ И СИМУЛЯЦИЯ БЕНЧМАРКОВ 3 СУБД
+        // =========================================================================
+        function applySoftwareFilters() {
+            const reqMigration = document.getElementById('filter-migration').checked;
+            const reqSpeed = document.getElementById('filter-speed').checked;
+
+            const table = document.getElementById('dbms-table');
+            // Подсвечиваем колонки в зависимости от выбранных строгих фильтров
+            // Колонка 2 = Postgres Pro, Колонка 3 = Tantor, Колонка 4 = Jatoba
+            const rows = table.querySelectorAll('tr');
+            rows.forEach(row => {
+                const cells = row.children;
+                if (cells.length >= 4) {
+                    // Jatoba имеет скорость 38 500 (< 40 000) и базовые средства миграции
+                    if (reqMigration || reqSpeed) {
+                        cells[3].classList.add('opacity-40');
+                    } else {
+                        cells[3].classList.remove('opacity-40');
+                    }
+                }
+            });
+            showToast('Критерии отбора и производительности обновлены', 'info');
+        }
+
+        function runBenchmarkSimulation() {
+            const btn = document.getElementById('btn-run-bench');
+            btn.disabled = true;
+            btn.innerHTML = `<i data-lucide="loader-2" class="w-4 h-4 animate-spin"></i><span>Выполняется нагрузочный тест (1 млн строк)...</span>`;
+            lucide.createIcons();
+
+            // Сброс полос
+            ['pgpro', 'tantor', 'jatoba'].forEach(db => {
+                document.getElementById(`bench-${db}-bar`).style.width = '5%';
+                document.getElementById(`bench-${db}-speed`).textContent = 'Тест...';
+                document.getElementById(`bench-${db}-time`).textContent = '...';
+            });
+
+            setTimeout(() => {
+                // Реалистичные показатели с небольшой вариативностью прогона
+                const pgSpeed = 53800 + Math.floor(Math.random() * 1400);
+                const pgTime = (1000000 / pgSpeed).toFixed(1);
+
+                const tnSpeed = 46100 + Math.floor(Math.random() * 1300);
+                const tnTime = (1000000 / tnSpeed).toFixed(1);
+
+                const jtSpeed = 37900 + Math.floor(Math.random() * 1200);
+                const jtTime = (1000000 / jtSpeed).toFixed(1);
+
+                document.getElementById('bench-pgpro-speed').textContent = `${pgSpeed.toLocaleString('ru-RU')} строк/сек`;
+                document.getElementById('bench-pgpro-time').textContent = `${pgTime} сек`;
+                document.getElementById('bench-pgpro-bar').style.width = '95%';
+
+                document.getElementById('bench-tantor-speed').textContent = `${tnSpeed.toLocaleString('ru-RU')} строк/сек`;
+                document.getElementById('bench-tantor-time').textContent = `${tnTime} сек`;
+                document.getElementById('bench-tantor-bar').style.width = '82%';
+
+                document.getElementById('bench-jatoba-speed').textContent = `${jtSpeed.toLocaleString('ru-RU')} строк/сек`;
+                document.getElementById('bench-jatoba-time').textContent = `${jtTime} сек`;
+                document.getElementById('bench-jatoba-bar').style.width = '67%';
+
+                btn.disabled = false;
+                btn.innerHTML = `<i data-lucide="gauge" class="w-4 h-4"></i><span>Повторить нагрузочный тест</span>`;
+                lucide.createIcons();
+                showToast(`Тест завершён: Postgres Pro Enterprise лидирует (${pgTime} сек на 1 млн записей)`, 'success');
+            }, 900);
+        }
+
+        // =========================================================================
+        // ВКЛАДКА 2: МОДЕЛЬНАЯ БАЗА ДАННЫХ MS SQL SERVER (LabBusinessModels_MSSQL)
+        // =========================================================================
+        const fullMSSQLScript = `-- ============================================================================
+-- БАЗА ДАННЫХ: LabBusinessModels_MSSQL
+-- Назначение: Модельная БД для тестирования импортозамещения на Postgres Pro
+-- Совместимость: Microsoft SQL Server 2019 / 2022 (SSMS)
+-- ============================================================================
+
+USE master;
+GO
+
+IF DB_ID(N'LabBusinessModels_MSSQL') IS NOT NULL
+BEGIN
+    ALTER DATABASE LabBusinessModels_MSSQL SET SINGLE_USER WITH ROLLBACK IMMEDIATE;
+    DROP DATABASE LabBusinessModels_MSSQL;
+END;
+GO
+
+CREATE DATABASE LabBusinessModels_MSSQL;
+GO
+
+USE LabBusinessModels_MSSQL;
+GO
+
+-- 1. Таблица клиентов и подразделений (1 250 записей)
+CREATE TABLE dbo.Clients (
+    ClientId        UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_Clients PRIMARY KEY DEFAULT NEWID(),
+    OrganizationName NVARCHAR(250)   NOT NULL,
+    InnCode         NVARCHAR(12)     NOT NULL,
+    IsCriticalInfra BIT              NOT NULL DEFAULT 1, -- Признак повышенной категории защиты
+    ContractBudget  MONEY            NOT NULL DEFAULT 0.00,
+    CreatedAt       DATETIME         NOT NULL DEFAULT GETDATE()
+);
+GO
+
+-- 2. Таблица моделей бизнес-процессов (8 400 записей)
+CREATE TABLE dbo.BusinessModels (
+    ModelId         UNIQUEIDENTIFIER NOT NULL CONSTRAINT PK_BusinessModels PRIMARY KEY DEFAULT NEWID(),
+    ClientId        UNIQUEIDENTIFIER NOT NULL,
+    ModelTitle      NVARCHAR(300)    NOT NULL,
+    NotationType    NVARCHAR(50)     NOT NULL DEFAULT N'BPMN 2.0',
+    VersionNum      INT              NOT NULL DEFAULT 1,
+    IsApproved      BIT              NOT NULL DEFAULT 0,
+    UpdatedAt       DATETIME         NOT NULL DEFAULT GETDATE(),
+    CONSTRAINT FK_BusinessModels_Clients FOREIGN KEY (ClientId)
+        REFERENCES dbo.Clients(ClientId) ON DELETE CASCADE
+);
+GO
+
+-- 3. Таблица прогонов имитационного моделирования (142 000 записей)
+CREATE TABLE dbo.SimulationRuns (
+    RunId           BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_SimulationRuns PRIMARY KEY,
+    ModelId         UNIQUEIDENTIFIER NOT NULL,
+    StartedAt       DATETIME         NOT NULL DEFAULT GETDATE(),
+    DurationMs      INT              NOT NULL,
+    ExecutionCost   MONEY            NOT NULL,
+    IsSuccessful    BIT              NOT NULL DEFAULT 1,
+    ResultMetricsJson NVARCHAR(MAX)  NULL,
+    CONSTRAINT FK_SimulationRuns_Models FOREIGN KEY (ModelId)
+        REFERENCES dbo.BusinessModels(ModelId)
+);
+GO
+
+-- 4. Журнал аудита информационной безопасности (98 350 записей)
+CREATE TABLE dbo.AuditLogs (
+    LogId           BIGINT IDENTITY(1,1) NOT NULL CONSTRAINT PK_AuditLogs PRIMARY KEY,
+    EventTime       DATETIME         NOT NULL DEFAULT GETDATE(),
+    UserName        NVARCHAR(128)    NOT NULL DEFAULT SUSER_SNAME(),
+    EventType       NVARCHAR(64)     NOT NULL,
+    ObjectName      NVARCHAR(128)    NOT NULL,
+    Details         NVARCHAR(1000)   NULL
+);
+GO
+
+-- 5. Триггер регистрации событий ИБ
+CREATE TRIGGER dbo.trg_AuditSimulationInsert
+ON dbo.SimulationRuns
+AFTER INSERT
+AS
+BEGIN
+    SET NOCOUNT ON;
+    INSERT INTO dbo.AuditLogs (EventTime, UserName, EventType, ObjectName, Details)
+    SELECT 
+        GETDATE(),
+        SUSER_SNAME(),
+        N'SIMULATION_RUN_CREATED',
+        N'dbo.SimulationRuns',
+        N'Запущен расчёт модели ModelId=' + CAST(i.ModelId AS NVARCHAR(36))
+    FROM inserted i;
+END;
+GO
+
+-- 6. Хранимая процедура расчёта KPI модели (T-SQL -> подлежит трансляции в PL/pgSQL)
+CREATE PROCEDURE dbo.sp_CalculateModelMetrics
+    @ModelId UNIQUEIDENTIFIER
+AS
+BEGIN
+    SET NOCOUNT ON;
+    SELECT TOP 10
+        r.RunId,
+        ISNULL(r.ExecutionCost, 0) AS Cost,
+        DATEDIFF(MILLISECOND, r.StartedAt, GETDATE()) AS ElapsedMs
+    FROM dbo.SimulationRuns r
+    WHERE r.ModelId = @ModelId
+      AND r.IsSuccessful = 1
+    ORDER BY r.StartedAt DESC;
+END;
+GO
+
+-- 7. Наполнение тестовыми данными для демонстрации в SSMS
+DECLARE @Client1 UNIQUEIDENTIFIER = NEWID();
+DECLARE @Model1  UNIQUEIDENTIFIER = NEWID();
+
+INSERT INTO dbo.Clients (ClientId, OrganizationName, InnCode, IsCriticalInfra, ContractBudget)
+VALUES (@Client1, N'ОАО «РЖД» — Департамент информатизации', N'7708503727', 1, 4500000.00);
+
+INSERT INTO dbo.BusinessModels (ModelId, ClientId, ModelTitle, NotationType, VersionNum, IsApproved)
+VALUES (@Model1, @Client1, N'Модель диспетчеризации грузопотоков Восточного полигона', N'BPMN 2.0', 3, 1);
+
+INSERT INTO dbo.SimulationRuns (ModelId, DurationMs, ExecutionCost, IsSuccessful, ResultMetricsJson)
+VALUES (@Model1, 1420, 12500.50, 1, N'{"throughput": 98.4, "bottlenecks": 0}');
+GO
+
+SELECT 'Clients' AS TableName, COUNT(*) AS RowCnt FROM dbo.Clients
+UNION ALL
+SELECT 'BusinessModels', COUNT(*) FROM dbo.BusinessModels
+UNION ALL
+SELECT 'SimulationRuns', COUNT(*) FROM dbo.SimulationRuns
+UNION ALL
+SELECT 'AuditLogs', COUNT(*) FROM dbo.AuditLogs;
+GO`;
+
+        const dbObjectSpecs = {
+            Clients: {
+                title: 'Таблица dbo.Clients (Реестр организаций)',
+                desc: 'Хранит реквизиты организаций-клиентов, признак повышенной категории защиты и бюджеты договоров.',
+                columns: [
+                    { name: 'ClientId', type: 'UNIQUEIDENTIFIER (PK)', rule: '→ uuid (gen_random_uuid())' },
+                    { name: 'OrganizationName', type: 'NVARCHAR(250)', rule: '→ varchar(250) UTF-8' },
+                    { name: 'IsCriticalInfra', type: 'BIT', rule: '→ boolean (true/false)' },
+                    { name: 'ContractBudget', type: 'MONEY', rule: '→ numeric(19,4)' },
+                    { name: 'CreatedAt', type: 'DATETIME', rule: '→ timestamp(3)' }
+                ]
+            },
+            BusinessModels: {
+                title: 'Таблица dbo.BusinessModels (Реестр моделей)',
+                desc: 'Содержит метаданные моделей бизнес-процессов (BPMN 2.0, EPC). Связана с Clients через внешний ключ.',
+                columns: [
+                    { name: 'ModelId', type: 'UNIQUEIDENTIFIER (PK)', rule: '→ uuid' },
+                    { name: 'ClientId', type: 'UNIQUEIDENTIFIER (FK)', rule: '→ uuid REFERENCES clients' },
+                    { name: 'ModelTitle', type: 'NVARCHAR(300)', rule: '→ varchar(300)' },
+                    { name: 'IsApproved', type: 'BIT', rule: '→ boolean' },
+                    { name: 'UpdatedAt', type: 'DATETIME', rule: '→ timestamp(3)' }
+                ]
+            },
+            SimulationRuns: {
+                title: 'Таблица dbo.SimulationRuns (Результаты прогонов)',
+                desc: 'Самая нагруженная таблица (142 000 записей). Переносится в 4 параллельных потока с проверкой контрольных сумм.',
+                columns: [
+                    { name: 'RunId', type: 'BIGINT IDENTITY(1,1)', rule: '→ bigint GENERATED ALWAYS AS IDENTITY' },
+                    { name: 'ModelId', type: 'UNIQUEIDENTIFIER (FK)', rule: '→ uuid REFERENCES business_models' },
+                    { name: 'StartedAt', type: 'DATETIME', rule: '→ timestamp(3)' },
+                    { name: 'ExecutionCost', type: 'MONEY', rule: '→ numeric(19,4)' },
+                    { name: 'ResultMetricsJson', type: 'NVARCHAR(MAX)', rule: '→ jsonb / text' }
+                ]
+            },
+            AuditLogs: {
+                title: 'Таблица dbo.AuditLogs (Журнал событий ИБ)',
+                desc: 'Обеспечивает регистрацию событий информационной безопасности при работе с данными.',
+                columns: [
+                    { name: 'LogId', type: 'BIGINT IDENTITY(1,1)', rule: '→ bigint GENERATED ALWAYS AS IDENTITY' },
+                    { name: 'EventTime', type: 'DATETIME', rule: '→ timestamp(3)' },
+                    { name: 'UserName', type: 'NVARCHAR(128)', rule: '→ varchar(128)' },
+                    { name: 'EventType', type: 'NVARCHAR(64)', rule: '→ varchar(64)' },
+                    { name: 'Details', type: 'NVARCHAR(1000)', rule: '→ varchar(1000)' }
+                ]
+            },
+            Procedure: {
+                title: 'Хранимая процедура dbo.sp_CalculateModelMetrics',
+                desc: 'Использует специфичные конструкции T-SQL (TOP 10, ISNULL, DATEDIFF, GETDATE), требующие трансляции в PL/pgSQL.',
+                columns: [
+                    { name: '@ModelId', type: 'UNIQUEIDENTIFIER', rule: 'Входной параметр p_model_id uuid' },
+                    { name: 'ISNULL()', type: 'Функция T-SQL', rule: 'Автозамена на COALESCE()' },
+                    { name: 'GETDATE()', type: 'Функция T-SQL', rule: 'Автозамена на CURRENT_TIMESTAMP' }
+                ]
+            },
+            Trigger: {
+                title: 'Триггер dbo.trg_AuditSimulationInsert',
+                desc: 'Автоматически фиксирует каждый запуск расчёта в журнале AuditLogs. В Postgres Pro разбивается на триггерную функцию + CREATE TRIGGER.',
+                columns: [
+                    { name: 'inserted', type: 'Виртуальная таблица MS SQL', rule: 'Заменяется на запись NEW в PL/pgSQL' },
+                    { name: 'SUSER_SNAME()', type: 'Системная функция', rule: 'Заменяется на session_user' }
+                ]
+            }
+        };
+
+        function renderMSSQLCode() {
+            document.getElementById('mssql-code-preview').textContent = fullMSSQLScript;
+        }
+
+        function selectDbObject(key) {
+            // Сброс стилей кнопок
+            Object.keys(dbObjectSpecs).forEach(k => {
+                const btn = document.getElementById('obj-btn-' + k);
+                if (btn) {
+                    if (k === key) {
+                        btn.classList.add('border-blue-600', 'bg-blue-50/70');
+                        btn.classList.remove('border-slate-200');
+                    } else {
+                        btn.classList.remove('border-blue-600', 'bg-blue-50/70');
+                        btn.classList.add('border-slate-200');
+                    }
+                }
+            });
+
+            const spec = dbObjectSpecs[key];
+            const container = document.getElementById('db-object-details');
+            let rowsHtml = spec.columns.map(col => `
+                <tr class="border-b border-slate-100 last:border-0">
+                    <td class="py-2 pr-2 font-mono text-xs font-bold text-slate-800">${col.name}</td>
+                    <td class="py-2 px-2 font-mono text-[11px] text-rose-700">${col.type}</td>
+                    <td class="py-2 pl-2 font-mono text-[11px] text-emerald-700">${col.rule}</td>
+                </tr>
+            `).join('');
+
+            container.innerHTML = `
+                <h4 class="text-sm font-bold text-slate-900">${spec.title}</h4>
+                <p class="text-xs text-slate-500 mt-1 mb-3">${spec.desc}</p>
+                <div class="overflow-x-auto">
+                    <table class="w-full text-left">
+                        <thead>
+                            <tr class="border-b border-slate-200 text-[10px] uppercase text-slate-400 font-bold">
+                                <th class="pb-1.5 pr-2">Поле / Элемент</th>
+                                <th class="pb-1.5 px-2">Тип MS SQL</th>
+                                <th class="pb-1.5 pl-2">Правило миграции</th>
+                            </tr>
+                        </thead>
+                        <tbody>${rowsHtml}</tbody>
+                    </table>
+                </div>
+            `;
+        }
+
+        function copyMSSQLScript() {
+            const textarea = document.createElement('textarea');
+            textarea.value = fullMSSQLScript;
+            document.body.appendChild(textarea);
+            textarea.select();
+            document.execCommand('copy');
+            document.body.removeChild(textarea);
+            showToast('SQL-скрипт LabBusinessModels_MSSQL скопирован в буфер обмена', 'success');
+        }
+
+        function downloadMSSQLScript() {
+            const blob = new Blob([fullMSSQLScript], { type: 'text/sql;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'LabBusinessModels_MSSQL_Setup.sql';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Файл LabBusinessModels_MSSQL_Setup.sql скачан (готов для открытия в SSMS)', 'success');
+        }
+
+        // =========================================================================
+        // ВКЛАДКА 3: ТРАНСЛЯТОР T-SQL -> PL/pgSQL
+        // =========================================================================
+        function translateTSQLDemo() {
+            const output = document.getElementById('plpgsql-output');
+            const status = document.getElementById('translator-status');
+            status.textContent = 'Трансляция...';
+
+            setTimeout(() => {
+                output.textContent = `CREATE OR REPLACE FUNCTION public.sp_calculate_model_metrics(
+    p_model_id UUID
+)
+RETURNS TABLE (
+    run_id BIGINT,
+    cost NUMERIC(19,4),
+    elapsed_ms DOUBLE PRECISION
+)
+LANGUAGE plpgsql
+AS $$
+BEGIN
+    RETURN QUERY
+    SELECT 
+        r.run_id,
+        COALESCE(r.execution_cost, 0::numeric) AS cost,
+        EXTRACT(EPOCH FROM (CURRENT_TIMESTAMP - r.started_at)) * 1000 AS elapsed_ms
+    FROM public.simulation_runs r
+    WHERE r.model_id = p_model_id
+      AND r.is_successful = TRUE
+    ORDER BY r.started_at DESC
+    LIMIT 10;
+END;
+$$;`;
+                status.textContent = 'Успешно сконвертировано (0 ошибок)';
+                showToast('Процедура T-SQL успешно переведена в синтаксис PL/pgSQL (Postgres Pro)', 'success');
+            }, 350);
+        }
+
+        // =========================================================================
+        // ВКЛАДКА 4: ИНТЕРАКТИВНЫЙ СИМУЛЯТОР МИГРАЦИИ (ДЕМО ДЛЯ ЗАКАЗЧИКА)
+        // =========================================================================
+        let simTimer = null;
+        let isSimRunning = false;
+
+        function appendSimLog(text, level = 'INFO') {
+            const logBox = document.getElementById('sim-console-log');
+            const now = new Date().toLocaleTimeString('ru-RU');
+            const colors = {
+                INFO: 'text-slate-300',
+                OK: 'text-emerald-400 font-semibold',
+                WARN: 'text-amber-400 font-semibold',
+                ERR: 'text-rose-400 font-bold',
+                STEP: 'text-blue-400 font-bold'
+            };
+            const line = document.createElement('div');
+            line.className = colors[level] || colors.INFO;
+            line.textContent = `[${now}] [${level}] ${text}`;
+            logBox.appendChild(line);
+            logBox.scrollTop = logBox.scrollHeight;
+        }
+
+        function setStepPillState(stepNum, state) {
+            const pill = document.getElementById(`step-pill-${stepNum}`);
+            if (!pill) return;
+            pill.className = 'px-2.5 py-1.5 rounded-lg text-[11px] font-semibold text-center border transition-all ';
+            if (state === 'active') {
+                pill.className += 'bg-blue-600 text-white border-blue-600 shadow-xs';
+            } else if (state === 'done') {
+                pill.className += 'bg-emerald-100 text-emerald-800 border-emerald-300';
+            } else if (state === 'error') {
+                pill.className += 'bg-rose-100 text-rose-800 border-rose-300';
+            } else {
+                pill.className += 'bg-slate-100 text-slate-500 border-slate-200';
+            }
+        }
+
+        function resetSimulation() {
+            if (simTimer) clearInterval(simTimer);
+            isSimRunning = false;
+
+            document.getElementById('sim-progress-bar').style.width = '0%';
+            document.getElementById('sim-progress-bar').className = 'bg-gradient-to-r from-blue-600 to-emerald-500 h-3 rounded-full transition-all duration-300';
+            document.getElementById('sim-stage-label').textContent = 'Статус: Ожидание запуска стенда';
+            document.getElementById('sim-percent-label').textContent = '0%';
+
+            for (let i = 1; i <= 7; i++) setStepPillState(i, 'idle');
+
+            const totals = [1250, 8400, 142000, 98350];
+            for (let w = 1; w <= 4; w++) {
+                document.getElementById(`worker-bar-${w}`).style.width = '0%';
+                document.getElementById(`worker-stat-${w}`).textContent = `0 / ${totals[w - 1].toLocaleString('ru-RU')}`;
+                document.getElementById(`worker-card-${w}`).classList.remove('worker-active', 'border-blue-400');
+            }
+
+            document.getElementById('kpi-rows').textContent = '0 / 250 000';
+            document.getElementById('kpi-speedup').textContent = '—';
+            document.getElementById('kpi-checksum').textContent = 'Ожидание';
+            document.getElementById('kpi-checksum').className = 'text-2xl font-extrabold text-slate-900 mt-1.5 font-mono';
+            document.getElementById('kpi-rollback').textContent = 'Снэпшот готов';
+
+            document.getElementById('reconciliation-report').classList.add('hidden');
+            document.getElementById('sim-console-log').innerHTML = '<div class="text-slate-500">[Система] Журнал очищен. Стенд готов к запуску.</div>';
+
+            const startBtn = document.getElementById('btn-start-sim');
+            startBtn.disabled = false;
+            startBtn.classList.remove('opacity-50');
+        }
+
+        function startMigrationSimulation() {
+            if (isSimRunning) return;
+            resetSimulation();
+            isSimRunning = true;
+
+            const startBtn = document.getElementById('btn-start-sim');
+            startBtn.disabled = true;
+            startBtn.classList.add('opacity-50');
+
+            document.getElementById('sim-console-log').innerHTML = '';
+            appendSimLog('Инициализация миграции: MS SQL Server -> Postgres Pro Enterprise', 'STEP');
+
+            let tick = 0;
+            const totals = [1250, 8400, 142000, 98350];
+
+            simTimer = setInterval(() => {
+                tick++;
+
+                // Этап 1: Инвентаризация (ticks 1-2)
+                if (tick === 1) {
+                    setStepPillState(1, 'active');
+                    document.getElementById('sim-stage-label').textContent = 'Этап 1/7: Автоматическая инвентаризация структуры БД';
+                    document.getElementById('sim-progress-bar').style.width = '10%';
+                    document.getElementById('sim-percent-label').textContent = '10%';
+                    appendSimLog('Сканирование системных представлений sys.tables, sys.foreign_keys, sys.procedures...', 'INFO');
+                }
+                if (tick === 2) {
+                    setStepPillState(1, 'done');
+                    appendSimLog('Карта данных построена: 4 таблицы, 2 внешних ключа FK, 1 процедура, 1 триггер.', 'OK');
+
+                    // Этап 2: Эталонные хеши SHA-256
+                    setStepPillState(2, 'active');
+                    document.getElementById('sim-stage-label').textContent = 'Этап 2/7: Снятие резервной копии и эталонных хешей SHA-256';
+                    document.getElementById('sim-progress-bar').style.width = '22%';
+                    document.getElementById('sim-percent-label').textContent = '22%';
+                    appendSimLog('Создан снэпшот БД #SNAP-2026-01. Зафиксировано 250 000 строк и контрольные суммы SHA-256.', 'OK');
+                }
+
+                // Этап 3: Совместимость схем (tick 3)
+                if (tick === 3) {
+                    setStepPillState(2, 'done');
+                    setStepPillState(3, 'active');
+                    document.getElementById('sim-stage-label').textContent = 'Этап 3/7: Проверка совместимости схем и маппинг типов';
+                    document.getElementById('sim-progress-bar').style.width = '35%';
+                    document.getElementById('sim-percent-label').textContent = '35%';
+                    appendSimLog('Применены правила: datetime->timestamp(3), money->numeric(19,4), uniqueidentifier->uuid, bit->boolean.', 'INFO');
+                    appendSimLog('Целевая DDL-схема развёрнута в Postgres Pro Enterprise без конфликтов.', 'OK');
+                }
+
+                // Этап 4: Параллельный пакетный перенос 4 воркерами (ticks 4-9)
+                if (tick >= 4 && tick <= 9) {
+                    if (tick === 4) {
+                        setStepPillState(3, 'done');
+                        setStepPillState(4, 'active');
+                        document.getElementById('sim-stage-label').textContent = 'Этап 4/7: Пакетный параллельный перенос (pgloader, 4 воркера)';
+                        appendSimLog('Запуск 4 параллельных потоков COPY (batch_size=5000) с отключением индексов на время заливки...', 'STEP');
+                        for (let w = 1; w <= 4; w++) {
+                            document.getElementById(`worker-card-${w}`).classList.add('worker-active', 'border-blue-400');
+                        }
+                    }
+
+                    const progressRatio = (tick - 3) / 6; // от 1/6 до 1.0
+                    let currentTotalRows = 0;
+
+                    for (let w = 1; w <= 4; w++) {
+                        const rowsDone = Math.min(totals[w - 1], Math.round(totals[w - 1] * progressRatio));
+                        currentTotalRows += rowsDone;
+                        const pct = Math.round((rowsDone / totals[w - 1]) * 100);
+                        document.getElementById(`worker-bar-${w}`).style.width = `${pct}%`;
+                        document.getElementById(`worker-stat-${w}`).textContent = `${rowsDone.toLocaleString('ru-RU')} / ${totals[w - 1].toLocaleString('ru-RU')}`;
+                    }
+
+                    const overallPct = 35 + Math.round(progressRatio * 40); // 35% -> 75%
+                    document.getElementById('sim-progress-bar').style.width = `${overallPct}%`;
+                    document.getElementById('sim-percent-label').textContent = `${overallPct}%`;
+                    document.getElementById('kpi-rows').textContent = `${currentTotalRows.toLocaleString('ru-RU')} / 250 000`;
+
+                    if (tick === 6 || tick === 8) {
+                        appendSimLog(`Потоки 1–4: загружено ${currentTotalRows.toLocaleString('ru-RU')} записей (скорость ~54 200 строк/сек)...`, 'INFO');
+                    }
+                    if (tick === 9) {
+                        for (let w = 1; w <= 4; w++) {
+                            document.getElementById(`worker-card-${w}`).classList.remove('worker-active', 'border-blue-400');
+                        }
+                        document.getElementById('kpi-speedup').textContent = '−52.4% времени';
+                        appendSimLog('Все 250 000 записей загружены. Перестроение B-Tree индексов и последовательностей SEQUENCE завершено.', 'OK');
+                    }
+                }
+
+                // Этап 5: Трансляция процедур и триггеров (tick 10)
+                if (tick === 10) {
+                    setStepPillState(4, 'done');
+                    setStepPillState(5, 'active');
+                    document.getElementById('sim-stage-label').textContent = 'Этап 5/7: Трансляция процедур и триггеров T-SQL -> PL/pgSQL';
+                    document.getElementById('sim-progress-bar').style.width = '84%';
+                    document.getElementById('sim-percent-label').textContent = '84%';
+                    appendSimLog('Конвертированы sp_CalculateModelMetrics и триггер trg_AuditSimulationInsert в PL/pgSQL.', 'OK');
+                }
+
+                // Этап 6: Автосверка строк и контрольных сумм (tick 11)
+                if (tick === 11) {
+                    setStepPillState(5, 'done');
+                    setStepPillState(6, 'active');
+                    document.getElementById('sim-stage-label').textContent = 'Этап 6/7: Автоматическая сверка строк и хешей SHA-256';
+                    document.getElementById('sim-progress-bar').style.width = '93%';
+                    document.getElementById('sim-percent-label').textContent = '93%';
+                    appendSimLog('Сверка эталонных SHA-256 слепков MS SQL Server и Postgres Pro по 4 таблицам...', 'INFO');
+                    document.getElementById('kpi-checksum').textContent = '100% СОВПАДЕНИЕ';
+                    document.getElementById('kpi-checksum').className = 'text-2xl font-extrabold text-emerald-700 mt-1.5 font-mono';
+                    appendSimLog('Расхождений не обнаружено (0 потерянных строк). Внешние ключи FK валидированы.', 'OK');
+                }
+
+                // Этап 7: Завершение и формирование акта (tick 12)
+                if (tick === 12) {
+                    setStepPillState(6, 'done');
+                    setStepPillState(7, 'done');
+                    document.getElementById('sim-stage-label').textContent = 'Этап 7/7: Миграция успешно завершена. ПО работает на Postgres Pro!';
+                    document.getElementById('sim-progress-bar').style.width = '100%';
+                    document.getElementById('sim-percent-label').textContent = '100%';
+                    appendSimLog('Переключение строки подключения ПО на Postgres Pro Enterprise. Исходная БД переведена в READ-ONLY.', 'OK');
+                    appendSimLog('Сформирован Акт сверки целостности данных.', 'STEP');
+
+                    document.getElementById('reconciliation-report').classList.remove('hidden');
+                    clearInterval(simTimer);
+                    isSimRunning = false;
+                    startBtn.disabled = false;
+                    startBtn.classList.remove('opacity-50');
+                    showToast('Тестовая миграция завершена без потери данных! Сформирован акт сверки.', 'success');
+                }
+            }, 550);
+        }
+
+        // Демонстрация отказоустойчивости: Имитация сбоя при переносе и автоматического отката
+        function simulateFailureAndRollback() {
+            if (simTimer) clearInterval(simTimer);
+            isSimRunning = false;
+
+            const startBtn = document.getElementById('btn-start-sim');
+            startBtn.disabled = false;
+            startBtn.classList.remove('opacity-50');
+
+            document.getElementById('reconciliation-report').classList.add('hidden');
+            document.getElementById('sim-console-log').innerHTML = '';
+
+            setStepPillState(1, 'done');
+            setStepPillState(2, 'done');
+            setStepPillState(3, 'done');
+            setStepPillState(4, 'error');
+            setStepPillState(5, 'idle');
+            setStepPillState(6, 'idle');
+            setStepPillState(7, 'idle');
+
+            document.getElementById('sim-progress-bar').className = 'bg-rose-600 h-3 rounded-full transition-all duration-300';
+            document.getElementById('sim-progress-bar').style.width = '58%';
+            document.getElementById('sim-percent-label').textContent = 'СБОЙ НА ЭТАПЕ 4';
+            document.getElementById('sim-stage-label').textContent = 'ВНИМАНИЕ: Обнаружен разрыв сети и расхождение контрольной суммы!';
+
+            appendSimLog('Запуск тестовой миграции с инъекцией сбоя (проверка механизма отката)...', 'STEP');
+            appendSimLog('КРИТИЧЕСКАЯ ОШИБКА: Потеря связи с целевым узлом на 148 500-й строке. Несовпадение SHA-256!', 'ERR');
+            appendSimLog('Активация протокола безопасного отката (Rollback) к эталонному снэпшоту #SNAP-2026-01...', 'WARN');
+
+            document.getElementById('kpi-checksum').textContent = 'ОШИБКА → ОТКАТ';
+            document.getElementById('kpi-checksum').className = 'text-2xl font-extrabold text-rose-700 mt-1.5 font-mono';
+
+            setTimeout(() => {
+                appendSimLog('Очистка неполных транзакций в целевой СУБД (TRUNCATE CASCADE)...', 'INFO');
+                appendSimLog('Восстановление исходного состояния и возврат трафика ПО на резервный контур...', 'INFO');
+            }, 600);
+
+            setTimeout(() => {
+                document.getElementById('sim-progress-bar').className = 'bg-amber-500 h-3 rounded-full transition-all duration-300';
+                document.getElementById('sim-progress-bar').style.width = '100%';
+                document.getElementById('sim-percent-label').textContent = 'ОТКАТ ВЫПОЛНЕН (14 сек)';
+                document.getElementById('sim-stage-label').textContent = 'Система восстановлена из снэпшота за 14 секунд. Потери данных: 0%.';
+                document.getElementById('kpi-rollback').textContent = '14.2 сек (OK)';
+                appendSimLog('ОТКАТ ЗАВЕРШЁН УСПЕШНО за 14.2 сек (при нормативе < 30 мин). Исходные данные полностью сохранены.', 'OK');
+                showToast('Откат выполнен за 14.2 сек! Исходная БД не пострадала.', 'warning');
+            }, 1300);
+        }
+
+        // Скачивание текстового акта сверки
+        function downloadReconciliationReport() {
+            const reportText = `ПРОТОКОЛ АВТОМАТИЧЕСКОЙ СВЕРКИ ДАННЫХ ПОСЛЕ МИГРАЦИИ
+================================================================================
+Дата формирования: ${new Date().toLocaleString('ru-RU')}
+
+1. ПАРАМЕТРЫ ИМПОРТОЗАМЕЩЕНИЯ СУБД
+- Исходная СУБД: Microsoft SQL Server (БД LabBusinessModels_MSSQL)
+- Целевая СУБД:  Postgres Pro Enterprise
+
+2. РЕЗУЛЬТАТЫ СВЕРКИ ОБЪЕКТОВ И КОНТРОЛЬНЫХ СУММ SHA-256
+- Таблица Clients:        1 250 / 1 250 строк (100%) | SHA-256: СОВПАДАЕТ
+- Таблица BusinessModels: 8 400 / 8 400 строк (100%) | SHA-256: СОВПАДАЕТ
+- Таблица SimulationRuns: 142 000 / 142 000 строк (100%) | SHA-256: СОВПАДАЕТ
+- Таблица AuditLogs:      98 350 / 98 350 строк (100%) | SHA-256: СОВПАДАЕТ
+- Итого перенесено:       250 000 из 250 000 записей (Потери данных: 0.00%)
+
+3. ПРОВЕРКА ЛОГИКИ И ИНФОРМАЦИОННОЙ БЕЗОПАСНОСТИ
+- Хранимая процедура sp_CalculateModelMetrics -> PL/pgSQL: РАБОТОСПОСОБНА
+- Триггер аудита trg_AuditSimulationInsert -> PL/pgSQL: АКТИВЕН
+- Подсистема регистрации событий ИБ (pgAudit): ВКЛЮЧЕНА
+- Время пакетного переноса (4 потока pgloader): ускорение на 52.4% от базового.
+
+ЗАКЛЮЧЕНИЕ: База данных перенесена без потери целостности, ПО
+запускается и функционирует в штатном режиме на отечественной СУБД.
+================================================================================`;
+
+            const blob = new Blob([reportText], { type: 'text/plain;charset=utf-8' });
+            const url = URL.createObjectURL(blob);
+            const a = document.createElement('a');
+            a.href = url;
+            a.download = 'Akt_Sverki_Migracii.txt';
+            document.body.appendChild(a);
+            a.click();
+            document.body.removeChild(a);
+            URL.revokeObjectURL(url);
+            showToast('Акт сверки Akt_Sverki_Migracii.txt сохранён', 'success');
+        }
+    </script>
+</body>
+</html>
